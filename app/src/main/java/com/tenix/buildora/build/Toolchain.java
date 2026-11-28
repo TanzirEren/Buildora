@@ -39,6 +39,21 @@ public final class Toolchain {
      */
     public static File lambdaStubs(Context c) { return new File(dir(c), "core-lambda-stubs.jar"); }
 
+    /**
+     * The JSR 269 API classes as a jar (asset jsr269-api.jar). Put on the ECJ compile class path of projects that
+     * use annotation processing: android.jar has none of javax.lang.model / javax.annotation.processing, so ECJ
+     * could not resolve library classes that reference them (it aborts with "indirectly referenced from required .class files").
+     */
+    public static File jsr269Api(Context c) { return new File(dir(c), "jsr269-api.jar"); }
+
+    private static void writeJsr269(Context c, boolean stale) throws IOException {
+        File f = jsr269Api(c);
+        if (!stale && f.isFile() && f.length() > 0) return;
+        try (InputStream in = c.getAssets().open("jsr269-api.jar")) {
+            FileUtil.copyStreamToFile(in, f);
+        }
+    }
+
     private static final String LAMBDA_STUBS_B64 =
             "UEsDBBQAAAAIAAAAIVBi5jaZygEAAPUDAAAoAAAAamF2YS9sYW5nL2ludm9rZS9MYW1iZGFNZXRhZmFjdG9yeS5jbGFzc7VTXU8TQRQ9ty1dKKV8yZcKKJEEeLDxyYcSk1IW3LhA0iU84IOZtiMsbGeb3WkDf8DEf4NPJj74Awy/iXCnBFmpICExm+yde+ac3Dt3zvy6+PETwFss5JBC2kImjz5kCSNHoiOKgVAHxZ3akaxrQnbVV75+R0gvLe9Z6Ccs3JB81QmPZdEVzVpDbEktPou6DqNTwuiGW9785NlVp+w6++U11yaQQxiqhCrWQuk9EbRlmrsgQr5L3ipXP9hVz2Cpa2yt6qxv2l0sQ8hUwoYkDLu+ktvtZk1Gu6IWMDLYTNY+X3J7WuTmDsPGe6EagYxfuWF43G6VEjRPR746KN0l3D1tycdtXpW8X7vcu1sRQeD5WpYIOfukLlva58FZmCKs3DF/nmxHRjHzfgsIBRHoPy7my38azkf3tnf+dSwvbEd1ueGbC5zssdBro2UbOErJqBKIOJZ8/DnC4oPat/CCMHc/lc19RcYbWPwQgDRmMIAc2FHGhchzPpTIC5wPJ/IRVqTM02FklJFZjsSxb+U76JsxN8b4n+2CA/yN4wkLDPUpY9mu1c9u8QqYMHbn9SS+YppL3igyf1WMJxQp5pnWnuE5R9PqLObxEjOXUEsBAhQDFAAAAAgAAAAhUGLmNpnKAQAA9QMAACgAAAAAAAAAAAAAAIABAAAAAGphdmEvbGFuZy9pbnZva2UvTGFtYmRhTWV0YWZhY3RvcnkuY2xhc3NQSwUGAAAAAAEAAQBWAAAAEAIAAAAA";
 
@@ -97,6 +112,7 @@ public final class Toolchain {
             }
         }
         writeLambdaStubs(c);
+        writeJsr269(c, stale);
         if (aapt.exists()) {
             aapt.setReadable(true, false);
             aapt.setExecutable(true, false);

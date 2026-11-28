@@ -726,6 +726,7 @@ public final class BuildEngine {
         cp.add(env.lambdaStubs().getPath());    // LambdaMetafactory stub: needed for lambdas / method references
         cp.add(classesDir.getPath());
         for (File f : libs.jars) cp.add(f.getPath());
+        if (apt != null && env.jsr269Api() != null && env.jsr269Api().isFile()) cp.add(env.jsr269Api().getPath());
         args.add("-classpath");
         args.add(join(cp, File.pathSeparator));
         args.add("-d");

@@ -122,6 +122,7 @@ public class AptTest {
         jar(jars, "crash", "q.CrashProc", null, "q/CrashProc");
         jar(jars, "star", "q.StarProc", null, "q/StarProc");
         jar(jars, "claimab", "q.ClaimA\nq.ClaimB", null, "q/ClaimA", "q/ClaimB");
+        jar(jars, "resolve", "q.ResolveProc", null, "q/ResolveProc");
         jar(jars, "opt", "q.OptProc", "isolating", "q/OptProc");
         jar(jars, "noorigin", "q.NoOriginProc", "isolating", "q/NoOriginProc");
         jar(jars, "missingdep", "q.NeedsDep", null, "q/NeedsDep");
@@ -145,7 +146,7 @@ public class AptTest {
                 if (inner != null) for (File i : inner) if (i.getName().startsWith(cf.getName().replace(".class", "") + "$"))
                     put(z, c.substring(0, c.lastIndexOf('/') + 1) + i.getName(), rb(i));
             }
-            if (name.equals("bad") || name.equals("crash") || name.equals("opt") || name.equals("claimab") || name.equals("noorigin") || name.equals("star"))
+            if (name.equals("resolve") || name.equals("bad") || name.equals("crash") || name.equals("opt") || name.equals("claimab") || name.equals("noorigin") || name.equals("star"))
                 put(z, "p/Hello.class", rb(new File(WORK, "fixcls/p/Hello.class")));
         }
         out.put(name, f);
@@ -162,6 +163,7 @@ public class AptTest {
     static final class Run { boolean ok; String out; List<String[]> report; AptSupport apt; File classes, gen; }
 
     static int runNo;
+    static List<File> extraCp = new ArrayList<>();
 
     /** Runs real ECJ with annotation processing through ProcessorHost on a tiny project. */
     static Run run(Map<String, File> jars, String[] processorJars, String[] processorClasses, Map<String, String> options, boolean raw,
@@ -185,7 +187,9 @@ public class AptTest {
         File classes = new File(dir, "classes"); classes.mkdirs();
         List<String> a = new ArrayList<>(Arrays.asList("-1.8", "-encoding", "UTF-8", "-nowarn", "-bootclasspath", new File(TC, "android.jar").getPath()));
         a.addAll(apt.compilerArgs(false));
-        a.add("-classpath"); a.add(classes.getPath() + File.pathSeparator + jars.get("annotations").getPath() + File.pathSeparator + new File(TC, "lambda-stubs.jar").getPath());
+        StringBuilder ccp = new StringBuilder(classes.getPath() + File.pathSeparator + jars.get("annotations").getPath() + File.pathSeparator + new File(TC, "lambda-stubs.jar").getPath());
+        for (File x : extraCp) ccp.append(File.pathSeparator).append(x.getPath());
+        a.add("-classpath"); a.add(ccp.toString());
         a.add("-d"); a.add(classes.getPath()); a.add(srcDir.getPath());
         Run r = new Run();
         JavaCompilerRunner.Result res = new CompilerWorker().run(a.toArray(new String[0]), 60000, null);
@@ -271,6 +275,16 @@ public class AptTest {
         jvm9.setAccessible(true);
         check(!jvm9.getBoolean(fm), "ECJ file manager runs in classpath mode (isOnJvm9 == false)");
         fm.close();
+
+        // ---- a library on the COMPILE class path mentions javax.lang.model (e.g. a processor jar added as a library, like Glide's compiler)
+        extraCp.clear(); extraCp.add(j.get("hello"));
+        r = run(j, new String[]{"resolve"}, null, new HashMap<String, String>(), false, plain);
+        check(!r.ok && r.out.contains("AbortCompilation") && r.out.contains("cannot be resolved") && r.out.contains("[ResolveProc]"),
+                "WITHOUT the JSR 269 jar on the compile class path ECJ aborts (reproduces the Glide failure): " + r.out);
+        extraCp.add(API);                                      // what Buildora does: jsr269-api.jar on the compile class path
+        r = run(j, new String[]{"resolve"}, null, new HashMap<String, String>(), false, plain);
+        check(r.ok && hasNote(r, "resolved p.HelloProcessor members="), "WITH the JSR 269 API on the compile class path the processor can inspect the library class: " + r.out);
+        extraCp.clear();
 
         // ---- no originating element -> blocks incremental processing
         r = run(j, new String[]{"noorigin"}, null, new HashMap<String, String>(), false, plain);

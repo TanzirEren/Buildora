@@ -8,6 +8,8 @@ public interface BuildEnv {
     File aapt2();
     File androidJar();
     File lambdaStubs();
+    /** Jar with the JSR 269 API classes for the compile class path of annotation-processing builds, or null. */
+    default File jsr269Api() { return null; }
     File m2Dir();
     File dexCacheDir();
     /** Extract bundled tools if needed. */

@@ -16,6 +16,7 @@ public final class AndroidBuildEnv implements BuildEnv {
     @Override public File aapt2() { return Toolchain.aapt2(ctx); }
     @Override public File androidJar() { return Toolchain.androidJar(ctx); }
     @Override public File lambdaStubs() { return Toolchain.lambdaStubs(ctx); }
+    @Override public File jsr269Api() { return Toolchain.jsr269Api(ctx); }
     @Override public File m2Dir() { return new File(ctx.getFilesDir(), "m2"); }
     @Override public File dexCacheDir() { return new File(ctx.getFilesDir(), "dexcache"); }
     @Override public void prepare() throws IOException { Toolchain.ensure(ctx); }

@@ -50,6 +50,7 @@ Annotation processors now run during on-device builds — in a separate process,
 - Adding a processor (e.g. `...glide:compiler`) as a normal library now offers to add it under Annotation processors instead
 - A compiler stop without a located error now shows its message in the error dialog
 - A crashing processor now shows the exception and the frames where it was thrown right in the error dialog (and the cause chain in the Full log); the "while processing" list shows your own sources first
+- Glide's processor failed with `AbortCompilation ... javax.lang.model.element.ExecutableElement cannot be resolved`: library classes that mention the JSR 269 API (for example a processor jar on the class path) could not be resolved by ECJ. Annotation-processing builds now put the JSR 269 API (`jsr269-api.jar`, built from the real sources by `scripts/build_jsr269_jar.py`) on the compile class path. Reproduced and covered by a test
 - **Device-verified:** AutoValue and Dagger 2.50 build and run in the isolated process. Room 2.6.1 crashes inside RoomProcessor (NullPointerException) and is still being investigated
 
 ## 🔗 Gradle interop
