@@ -86,6 +86,7 @@ public final class ProcessorHost implements Processor {
     @Override public synchronized void init(ProcessingEnvironment pe) {
         this.env = pe;
         startNanos = System.nanoTime();
+        installJavacCompat(pe);
         String cfgPath = pe.getOptions().get(OPT_CONFIG);
         if (cfgPath == null) {
             pe.getMessager().printMessage(Diagnostic.Kind.ERROR, "Buildora annotation processing: -A" + OPT_CONFIG + " is missing");
@@ -100,6 +101,7 @@ public final class ProcessorHost implements Processor {
         }
         report = new AptReport(new File(cfg.getProperty("report", cfgPath + ".report")));
         raw = "true".equals(cfg.getProperty("raw"));
+        if (compatNote != null) report.event("M", "WARNING", "buildora", "", compatNote);
         List<File> jars = new ArrayList<>();
         for (int i = 0; cfg.getProperty("jar." + i) != null; i++) jars.add(new File(cfg.getProperty("jar." + i)));
         try {
@@ -139,6 +141,26 @@ public final class ProcessorHost implements Processor {
             report.event("L", s.className, s.kind.label(), s.patterns.toString());
         }
     }
+
+    /**
+     * Makes ECJ's element model behave like javac where processors depend on it (PackageElement.toString()).
+     * Replaces the (private) factory of ECJ's processing environment; if that is not possible the processors
+     * still run, with ECJ's own strings.
+     */
+    private void installJavacCompat(ProcessingEnvironment pe) {
+        try {
+            if (!(pe instanceof org.eclipse.jdt.internal.compiler.apt.dispatch.BaseProcessingEnvImpl)) return;
+            org.eclipse.jdt.internal.compiler.apt.dispatch.BaseProcessingEnvImpl base =
+                    (org.eclipse.jdt.internal.compiler.apt.dispatch.BaseProcessingEnvImpl) pe;
+            java.lang.reflect.Field f = org.eclipse.jdt.internal.compiler.apt.dispatch.BaseProcessingEnvImpl.class.getDeclaredField("_factory");
+            f.setAccessible(true);
+            f.set(base, new org.eclipse.jdt.internal.compiler.apt.model.JavacCompatFactory(base));
+        } catch (Throwable t) {
+            compatNote = "javac compatibility layer not installed: " + t;
+        }
+    }
+
+    private String compatNote;
 
     private static Set<String> safe(Set<String> s) { return s == null ? Collections.<String>emptySet() : s; }
 

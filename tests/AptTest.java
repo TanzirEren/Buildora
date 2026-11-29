@@ -123,6 +123,7 @@ public class AptTest {
         jar(jars, "star", "q.StarProc", null, "q/StarProc");
         jar(jars, "claimab", "q.ClaimA\nq.ClaimB", null, "q/ClaimA", "q/ClaimB");
         jar(jars, "resolve", "q.ResolveProc", null, "q/ResolveProc");
+        jar(jars, "pkg", "q.PkgProc", null, "q/PkgProc");
         jar(jars, "opt", "q.OptProc", "isolating", "q/OptProc");
         jar(jars, "noorigin", "q.NoOriginProc", "isolating", "q/NoOriginProc");
         jar(jars, "missingdep", "q.NeedsDep", null, "q/NeedsDep");
@@ -146,7 +147,7 @@ public class AptTest {
                 if (inner != null) for (File i : inner) if (i.getName().startsWith(cf.getName().replace(".class", "") + "$"))
                     put(z, c.substring(0, c.lastIndexOf('/') + 1) + i.getName(), rb(i));
             }
-            if (name.equals("resolve") || name.equals("bad") || name.equals("crash") || name.equals("opt") || name.equals("claimab") || name.equals("noorigin") || name.equals("star"))
+            if (name.equals("pkg") || name.equals("resolve") || name.equals("bad") || name.equals("crash") || name.equals("opt") || name.equals("claimab") || name.equals("noorigin") || name.equals("star"))
                 put(z, "p/Hello.class", rb(new File(WORK, "fixcls/p/Hello.class")));
         }
         out.put(name, f);
@@ -275,6 +276,13 @@ public class AptTest {
         jvm9.setAccessible(true);
         check(!jvm9.getBoolean(fm), "ECJ file manager runs in classpath mode (isOnJvm9 == false)");
         fm.close();
+
+        // ---- javac compatibility: PackageElement.toString() is the qualified name (Glide builds package names from it)
+        r = run(j, new String[]{"pkg"}, null, new HashMap<String, String>(), false, plain);
+        check(r.ok, "package probe compiles: " + r.out);
+        check(hasNote(r, "enclosing=[demo]") && hasNote(r, "packageOf=[demo]") && hasNote(r, "getPackageElement=[demo]") && hasNote(r, "javaUtil=[java.util]"),
+                "PackageElement.toString() is the qualified name, like javac (ECJ alone prints \"package demo\")");
+        check(hasNote(r, "qualified=[demo] kind=PACKAGE sameAsPackageOf=true"), "package elements keep ECJ equality and kind");
 
         // ---- a library on the COMPILE class path mentions javax.lang.model (e.g. a processor jar added as a library, like Glide's compiler)
         extraCp.clear(); extraCp.add(j.get("hello"));
