@@ -1,4 +1,4 @@
-name: Build Buildora APK
+name: Build Buildora APK v2.6.0
 
 on:
   push:
