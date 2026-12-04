@@ -363,6 +363,9 @@ public class SettingsActivity extends BaseActivity {
                     UI.toast(this, "Caches cleared");
                 }).show());
 
+        section("JVM runtime (preview)");
+        jvmRows();
+
         section("New projects");
         textRow("Default package prefix", Prefs.PKG_PREFIX, "com.example", false);
         sdkRow("Default min SDK", Prefs.DEF_MIN_SDK, 21);
@@ -382,9 +385,9 @@ public class SettingsActivity extends BaseActivity {
         actionRow("Storage permission", Perm.hasStorage(this) ? "Granted" : "Not granted - tap to allow", () -> Perm.requestStorage(this, 21));
 
         section("About");
-        String ver = "2.1.5";
+        String ver = "2.1.6";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
-        actionRow("Buildora " + ver + " Radiant", "Developer Tanzir", () -> { });
+        actionRow("Buildora " + ver + " Kernel", "Developer Tanzir", () -> { });
         contactIcons();
 
         scroll.post(() -> scroll.scrollTo(0, sy));
@@ -426,5 +429,67 @@ public class SettingsActivity extends BaseActivity {
                         runOnUiThread(() -> UI.toastLong(this, m));
                     }).start();
                 }).show();
+    }
+
+    // ------------------------------------------------------------------ JVM runtime
+
+    private void jvmRows() {
+        com.tenix.buildora.jvm.JvmCatalog.Entry e = JvmManager.entry();
+        com.tenix.buildora.jvm.JvmRuntime rt = JvmManager.installed(this);
+        if (e == null) {
+            row("Java runtime", "Not available for this CPU");
+            return;
+        }
+        if (rt == null) {
+            actionRow("Download JVM runtime", "OpenJDK " + e.javaVersion + " for " + e.abi + " • " + FileUtil.human(e.size)
+                    + " download, about 150 MB installed. Optional: nothing changes until it is used", this::downloadJvm);
+        } else {
+            String v = rt.info().get("version");
+            actionRow("JVM runtime installed", "OpenJDK " + (v == null ? e.javaVersion : v) + " • " + e.abi + " • " + FileUtil.human(FileUtil.sizeOf(rt.home())), () ->
+                    UI.dialog(this).setTitle("JVM runtime").setMessage(rt.home() + "\n\n" + rt.info()).setPositiveButton("OK", null).show());
+            actionRow("Remove JVM runtime", "Deletes the runtime from this phone", () -> UI.dialog(this)
+                    .setTitle("Remove JVM runtime?").setMessage("It can be downloaded again at any time.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> { JvmManager.remove(this); render(); }).show());
+        }
+        actionRow("Test JVM", "Runs java -version and shows exit code, output, CPU type and free memory", this::testJvm);
+        choiceRow("JVM memory limit", Prefs.JVM_HEAP, JvmManager.HEAP_LABELS, 0, null);
+    }
+
+    private void downloadJvm() {
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        final TextView txt = UI.label(this, "Starting…", 13, true);
+        LinearLayout box = UI.vbox(this);
+        box.setPadding(UI.dp(this, 20), UI.dp(this, 8), UI.dp(this, 20), 0);
+        box.addView(txt);
+        box.addView(bar);
+        final boolean[] cancel = {false};
+        final AlertDialog d = UI.dialog(this).setTitle("JVM runtime").setView(box).setCancelable(false)
+                .setNegativeButton("Cancel", (x, w) -> cancel[0] = true).show();
+        new Thread(() -> {
+            String msg;
+            try {
+                JvmManager.install(this, (stage, done, total) -> {
+                    if (cancel[0]) throw new RuntimeException("Cancelled");
+                    runOnUiThread(() -> {
+                        txt.setText(stage + (done > 0 ? "  " + FileUtil.human(done) + (total > 0 ? " / " + FileUtil.human(total) : "") : "…"));
+                        bar.setIndeterminate(total <= 0 || !stage.equals("Downloading"));
+                        if (total > 0 && stage.equals("Downloading")) { bar.setMax(1000); bar.setProgress((int) (done * 1000 / total)); }
+                    });
+                });
+                msg = "JVM runtime installed. Tap \"Test JVM\"";
+            } catch (Exception ex) { msg = "Failed: " + ex.getMessage(); }
+            final String m = msg;
+            runOnUiThread(() -> { d.dismiss(); UI.toastLong(this, m); render(); });
+        }).start();
+    }
+
+    private void testJvm() {
+        UI.toast(this, "Testing…");
+        new Thread(() -> {
+            final String report = JvmManager.test(this);
+            runOnUiThread(() -> UI.dialog(this).setTitle("Test JVM").setMessage(report)
+                    .setPositiveButton("Copy", (d, w) -> UI.copy(this, "jvm-test", report))
+                    .setNegativeButton("Close", null).show());
+        }).start();
     }
 }

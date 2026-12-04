@@ -31,11 +31,20 @@ Buildora itself is written in Java + XML and is built with GitHub Actions.
 
 ## Download
 
-Get the latest `Buildora.apk` (v2.1.5 Radiant) from the **[Releases](../../releases)** page and install it.
+Get the latest `Buildora.apk` (v2.1.6 Kernel) from the **[Releases](../../releases)** page and install it.
 Android asks you to allow installing from your browser/file manager the first time.
 
 **Requirements:** Android 8.0 (API 26) or newer, an ARM phone, ~300 MB free storage.
 On first launch allow **All files access** — projects are stored in shared storage so you can reach them from any file manager.
+
+## What's new in v2.1.6 "Kernel" (preview)
+
+**First step towards a real Java runtime on the phone ("JVM mode").** Nothing in your builds changes yet: this release only adds the runtime and a way to check it works on your device.
+
+- **Settings → JVM runtime (preview)**: download an Android-built OpenJDK 17 JRE (about 26 MB download, about 150 MB installed), see its status, remove it, and set a memory limit.
+- **Test JVM** runs `java -version` and shows exit code, output, CPU type, free memory and the exact command, with a *Copy* button for bug reports.
+- The download is checked against a pinned SHA-256; a wrong or damaged file is rejected and never installed.
+- **Honest limits:** annotation processors still run the existing way (ART, separate process). Running them on the JVM, a newer Java language level and Kotlin are planned next steps and are **not** implemented yet. The runtime has no `javac` (the `jdk.compiler` module is not included in this build).
 
 ## What's new in v2.1.5 "Radiant"
 
@@ -221,7 +230,7 @@ log when reporting a build problem.
 ## Third-party components
 
 Buildora bundles open-source software, each under its own license: the Eclipse Compiler for Java (ECJ),
-R8/D8, apksig, Eclipse JGit, SLF4J, AndroidX, the Android SDK `android.jar` and `aapt2`.
+R8/D8, apksig, Eclipse JGit, SLF4J, AndroidX, xz-java (0BSD), the Android SDK `android.jar` and `aapt2`. The optional JVM runtime is OpenJDK (GPLv2 + Classpath Exception), downloaded on demand; see `THIRD_PARTY_NOTICES.md`.
 Please see each project for its license terms.
 
 ## License

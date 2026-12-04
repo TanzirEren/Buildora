@@ -38,6 +38,7 @@ public final class Prefs {
     public static final String INCREMENTAL = "build_incremental";
     public static final String APT = "build_apt";
     public static final String OFFLINE = "build_offline";
+    public static final String JVM_HEAP = "jvm_heap_idx";          // index into JvmManager.HEAP_MB
     public static final String VERIFY_SIG = "build_verify_sig";
     public static final String ALIGN_16K = "build_align_16k";
     public static final String NOTIFY = "build_notify";
