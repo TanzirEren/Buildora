@@ -12,7 +12,7 @@
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Language" src="https://img.shields.io/badge/projects-Java%20%2B%20XML-3F7EB8">
-  <img alt="Version" src="https://img.shields.io/badge/version-2.1.6%20Kernel-7DB1E0">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.1.7%20Ignition-7DB1E0">
   <img alt="Build" src="https://img.shields.io/badge/build-100%25%20on--device-E0E1A6?labelColor=1B1C21">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
@@ -124,6 +124,7 @@ That's it. Your project and the finished APK are saved in:
 - Incremental for *isolating* processors, full re-run otherwise (the log tells you why); offline mode uses only the cache
 - Build log: discovered processors, rounds, timings, generated files and their origin; errors name the processor and the source line
 - Gradle-style `annotationProcessor` lines and options can be imported; `kapt` / `ksp` are reported as unsupported
+- **Optional JVM runtime:** with the downloadable OpenJDK 17 runtime installed, processors run on a real JVM (Settings → *Runtime for annotation processing*: Auto / ART only / JVM only); ART stays as the automatic fallback
 
 ### 🔧 Refactoring &amp; code tools
 

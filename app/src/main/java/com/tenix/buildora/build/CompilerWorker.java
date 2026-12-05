@@ -10,6 +10,12 @@ import java.io.StringWriter;
 public final class CompilerWorker implements JavaCompilerRunner {
 
     private static final long STACK = 512L * 1024 * 1024;
+    private final long stack;
+
+    public CompilerWorker() { this(STACK); }
+
+    /** @param stackBytes stack size of the compiler thread (a JVM needs less than ART: 128 MB is plenty) */
+    public CompilerWorker(long stackBytes) { this.stack = stackBytes > 0 ? stackBytes : STACK; }
 
     @Override public Result run(final String[] argv, final long timeoutMs, final Cancel cancel) {
         final Result r = new Result();
@@ -30,7 +36,7 @@ public final class CompilerWorker implements JavaCompilerRunner {
                     fail[0] = e;
                 }
             }
-        }, "ecj", STACK);
+        }, "ecj", stack);
         t.setDaemon(true);
         t.start();
         try {
@@ -55,38 +61,10 @@ public final class CompilerWorker implements JavaCompilerRunner {
         return r;
     }
 
-    // ------------------------------------------------------------------ file protocol for the isolated process
+    // ------------------------------------------------------------------ file protocol (see CompilerProtocol)
 
-    /** Reads an argument file: one argument per line. */
-    public static String[] readArgs(java.io.File f) throws java.io.IOException {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (String l : com.tenix.buildora.core.FileUtil.readText(f).split("\n", -1)) if (!l.isEmpty()) out.add(l);
-        return out.toArray(new String[0]);
-    }
-
-    public static void writeArgs(java.io.File f, String[] argv) throws java.io.IOException {
-        StringBuilder sb = new StringBuilder();
-        for (String a : argv) sb.append(a).append('\n');
-        com.tenix.buildora.core.FileUtil.writeText(f, sb.toString());
-    }
-
-    /** Result file: first line ok|fail|crash, then the compiler output (or the crash text). */
-    public static void writeResult(java.io.File f, Result r) throws java.io.IOException {
-        String head = r.crash != null ? "crash" : r.ok ? "ok" : "fail";
-        com.tenix.buildora.core.FileUtil.writeText(f, head + "\n" + (r.crash != null ? r.crash + "\n" : "") + r.output);
-    }
-
-    public static Result readResult(java.io.File f) throws java.io.IOException {
-        Result r = new Result();
-        String t = com.tenix.buildora.core.FileUtil.readText(f);
-        int nl = t.indexOf('\n');
-        String head = nl < 0 ? t : t.substring(0, nl);
-        String rest = nl < 0 ? "" : t.substring(nl + 1);
-        if (head.equals("ok")) { r.ok = true; r.output = rest; }
-        else if (head.equals("crash")) {
-            int cut = rest.indexOf("\n\n");
-            r.crash = rest; r.output = "";
-        } else r.output = rest;
-        return r;
-    }
+    public static String[] readArgs(java.io.File f) throws java.io.IOException { return CompilerProtocol.readArgs(f); }
+    public static void writeArgs(java.io.File f, String[] argv) throws java.io.IOException { CompilerProtocol.writeArgs(f, argv); }
+    public static void writeResult(java.io.File f, Result r) throws java.io.IOException { CompilerProtocol.writeResult(f, r); }
+    public static Result readResult(java.io.File f) throws java.io.IOException { return CompilerProtocol.readResult(f); }
 }

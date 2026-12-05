@@ -7,7 +7,10 @@ import android.os.Build;
 import com.tenix.buildora.core.FileUtil;
 import com.tenix.buildora.core.Net;
 import com.tenix.buildora.core.Prefs;
+import com.tenix.buildora.build.Toolchain;
 import com.tenix.buildora.jvm.JvmCatalog;
+import com.tenix.buildora.jvm.JvmCompiler;
+import com.tenix.buildora.jvm.JvmPolicy;
 import com.tenix.buildora.jvm.JvmOptions;
 import com.tenix.buildora.jvm.JvmRuntime;
 import com.tenix.buildora.jvm.TarExtract;
@@ -47,6 +50,48 @@ public final class JvmManager {
         o.tmpDir = tmp.getPath();
         return o;
     }
+
+    public static JvmPolicy.Mode mode(Context c) { return JvmPolicy.Mode.fromIndex(Prefs.num(c, Prefs.APT_RUNTIME, 0)); }
+
+    /** A compiler that runs annotation processing on the installed runtime, or null when none is installed. */
+    public static JvmCompiler compiler(Context c, File workDir) {
+        JvmRuntime rt = installed(c);
+        if (rt == null) return null;
+        return new JvmCompiler(rt, Toolchain.jvmHostJar(c), Toolchain.ecjJar(c), workDir, options(c), availMem(c));
+    }
+
+    /** Identifies this installation plus our jars: a cached self-test result is only valid for the same key. */
+    private static String cacheKey(Context c, JvmRuntime rt) {
+        File h = Toolchain.jvmHostJar(c), e = Toolchain.ecjJar(c);
+        return JvmPolicy.cacheKey(rt.info(), rt.releaseValue("JAVA_VERSION"), h.length() + ":" + h.lastModified() + ":" + e.length());
+    }
+
+    /**
+     * What the build needs to know: installed? self-test passed? The self-test (starts our compiler class on the
+     * runtime, about a second) runs once per installation and is cached; reinstalling or a new Buildora jar re-tests.
+     * Blocking: call from the build thread.
+     */
+    public static JvmPolicy.Status status(Context c) {
+        JvmRuntime rt = installed(c);
+        if (rt == null) return JvmPolicy.Status.notInstalled();
+        String v = rt.releaseValue("JAVA_VERSION");
+        String label = "OpenJDK " + (v == null ? "?" : v);
+        String key = cacheKey(c, rt);
+        String cached = Prefs.str(c, Prefs.JVM_SELFTEST, "");
+        if (cached.startsWith(key + "=")) {
+            String r = cached.substring(key.length() + 1);
+            return r.equals("ok") ? JvmPolicy.Status.ready(label) : JvmPolicy.Status.failed(label, r);
+        }
+        JvmCompiler jc = compiler(c, new File(c.getCacheDir(), "jvm-selftest"));
+        JvmRuntime.Probe pr = jc == null ? null : jc.selfTest(60000);
+        boolean ok = pr != null && pr.ok;
+        String problem = ok ? null : (pr == null ? "the JVM runtime is not installed" : pr.problem);
+        Prefs.put(c, Prefs.JVM_SELFTEST, key + "=" + (ok ? "ok" : problem == null ? "failed" : problem.replace('\n', ' ')));
+        return ok ? JvmPolicy.Status.ready(label) : JvmPolicy.Status.failed(label, problem);
+    }
+
+    /** The JVM failed to start during a build: the next build tests it again instead of trusting an old "ok". */
+    public static void forgetSelfTest(Context c) { Prefs.put(c, Prefs.JVM_SELFTEST, ""); }
 
     public static long availMem(Context c) {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
@@ -114,6 +159,19 @@ public final class JvmManager {
         sb.append("exit code: ").append(pr.exit).append("   time: ").append(pr.millis).append(" ms\n");
         sb.append("output:\n").append(pr.output.trim()).append('\n');
         sb.append(pr.ok ? "result: OK\n" : "result: FAIL - " + pr.problem + "\n");
+        // Phase 1: our compiler entry point + ECJ + the runtime's java.compiler on this runtime
+        JvmCompiler jc = compiler(c, new File(c.getCacheDir(), "jvm-selftest"));
+        if (jc != null) {
+            sb.append("--- compiler self-test (Buildora jar + ECJ + java.compiler) ---\n");
+            sb.append("host jar: ").append(Toolchain.jvmHostJar(c).length()).append(" bytes, ECJ jar: ").append(Toolchain.ecjJar(c).length()).append(" bytes\n");
+            JvmRuntime.Probe st = jc.selfTest(60000);
+            sb.append("command: ").append(st.command).append('\n');
+            sb.append("exit code: ").append(st.exit).append("   time: ").append(st.millis).append(" ms\n");
+            sb.append("output:\n").append(st.output.trim()).append('\n');
+            sb.append(st.ok ? "compiler self-test: OK\n" : "compiler self-test: FAIL - " + st.problem + "\n");
+            Prefs.put(c, Prefs.JVM_SELFTEST, "");          // the next build re-tests with fresh data
+        }
+        sb.append("runtime for annotation processing: ").append(mode(c).name()).append('\n');
         return sb.toString();
     }
 

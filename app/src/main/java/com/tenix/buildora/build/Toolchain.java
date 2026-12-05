@@ -46,6 +46,21 @@ public final class Toolchain {
      */
     public static File jsr269Api(Context c) { return new File(dir(c), "jsr269-api.jar"); }
 
+    /** Small jar with Buildora's compiler entry point and ProcessorHost for the JVM runtime (asset jvm/buildora-jvmhost.jar, built by Gradle). */
+    public static File jvmHostJar(Context c) { return new File(dir(c), "buildora-jvmhost.jar"); }
+
+    /** The ECJ jar as a real jar on disk (the one inside the APK is dexed and cannot run on a JVM). Asset jvm/ecj.jar. */
+    public static File ecjJar(Context c) { return new File(dir(c), "ecj-jvm.jar"); }
+
+    private static void writeJvmAsset(Context c, String asset, File dest, boolean stale) {
+        if (!stale && dest.isFile() && dest.length() > 0) return;
+        try (InputStream in = c.getAssets().open("jvm/" + asset)) {
+            FileUtil.copyStreamToFile(in, dest);
+        } catch (IOException e) {
+            dest.delete();         // asset missing: the JVM path reports it and Auto falls back to ART
+        }
+    }
+
     private static void writeJsr269(Context c, boolean stale) throws IOException {
         File f = jsr269Api(c);
         if (!stale && f.isFile() && f.length() > 0) return;
@@ -113,6 +128,8 @@ public final class Toolchain {
         }
         writeLambdaStubs(c);
         writeJsr269(c, stale);
+        writeJvmAsset(c, "buildora-jvmhost.jar", jvmHostJar(c), stale);
+        writeJvmAsset(c, "ecj.jar", ecjJar(c), stale);
         if (aapt.exists()) {
             aapt.setReadable(true, false);
             aapt.setExecutable(true, false);

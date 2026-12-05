@@ -33,6 +33,14 @@ public interface BuildEnv {
     default boolean dexProcessors() { return false; }
     /** A compiler that runs in a separate process (annotation processing), or null when not available. */
     default JavaCompilerRunner isolatedCompiler(File workDir) { return null; }
+    /** Which runtime runs annotation processors: Auto, ART or JVM (the "Runtime for annotation processing" setting). */
+    default com.tenix.buildora.jvm.JvmPolicy.Mode jvmMode() { return com.tenix.buildora.jvm.JvmPolicy.Mode.ART; }
+    /** Facts about the optional JVM runtime (installed, self-test result). May run the self-test once and cache it. */
+    default com.tenix.buildora.jvm.JvmPolicy.Status jvmStatus() { return com.tenix.buildora.jvm.JvmPolicy.Status.notInstalled(); }
+    /** A compiler that runs on the JVM runtime (separate process), or null when there is none. */
+    default JavaCompilerRunner jvmCompiler(File workDir) { return null; }
+    /** The JVM could not be started during a build: forget a cached "self-test passed". */
+    default void jvmFailed(String reason) { }
     /** Alignment for native libraries: 4096 or 16384 (16 KB page size devices). */
     int nativeAlign();
 

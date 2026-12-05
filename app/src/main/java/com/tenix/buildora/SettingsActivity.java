@@ -385,9 +385,9 @@ public class SettingsActivity extends BaseActivity {
         actionRow("Storage permission", Perm.hasStorage(this) ? "Granted" : "Not granted - tap to allow", () -> Perm.requestStorage(this, 21));
 
         section("About");
-        String ver = "2.1.6";
+        String ver = "2.1.7";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
-        actionRow("Buildora " + ver + " Kernel", "Developer Tanzir", () -> { });
+        actionRow("Buildora " + ver + " Ignition", "Developer Tanzir", () -> { });
         contactIcons();
 
         scroll.post(() -> scroll.scrollTo(0, sy));
@@ -452,6 +452,7 @@ public class SettingsActivity extends BaseActivity {
                     .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> { JvmManager.remove(this); render(); }).show());
         }
         actionRow("Test JVM", "Runs java -version and shows exit code, output, CPU type and free memory", this::testJvm);
+        choiceRow("Runtime for annotation processing", Prefs.APT_RUNTIME, com.tenix.buildora.jvm.JvmPolicy.LABELS, 0, null);
         choiceRow("JVM memory limit", Prefs.JVM_HEAP, JvmManager.HEAP_LABELS, 0, null);
     }
 

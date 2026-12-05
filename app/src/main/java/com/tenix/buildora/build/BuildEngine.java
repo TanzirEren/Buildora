@@ -15,6 +15,7 @@ import com.tenix.buildora.core.FileUtil;
 import com.tenix.buildora.core.ModuleCfg;
 import com.tenix.buildora.core.Project;
 import com.tenix.buildora.core.Variant;
+import com.tenix.buildora.jvm.JvmPolicy;
 
 
 import java.io.BufferedReader;
@@ -665,6 +666,16 @@ public final class BuildEngine {
     // ------------------------------------------------------------------ ECJ (incremental)
 
     /** @return true when at least one file was compiled */
+    /** Runtime chosen for the annotation processors of the current compile; set by prepareApt. */
+    private JvmPolicy.Decision aptRuntime;
+    /** The JVM could not be started in this build: everything from now on runs on ART. */
+    private boolean forceArt;
+
+    private String artLine(String where) {
+        return "Annotation processing runs on ART (" + where + ")"
+                + (aptRuntime != null && aptRuntime.reason != null ? "; JVM not used: " + aptRuntime.reason : "");
+    }
+
     private boolean compileJava(List<File> javaDirs, File gen, File classesDir, File stateFile, File androidJar, Libs libs,
                                 Variant v, File cacheV) throws BuildException {
         List<File> sourceDirs = new ArrayList<>(javaDirs);
@@ -726,7 +737,8 @@ public final class BuildEngine {
         cp.add(env.lambdaStubs().getPath());    // LambdaMetafactory stub: needed for lambdas / method references
         cp.add(classesDir.getPath());
         for (File f : libs.jars) cp.add(f.getPath());
-        if (apt != null && env.jsr269Api() != null && env.jsr269Api().isFile()) cp.add(env.jsr269Api().getPath());
+        // the JVM has its own java.compiler module: the JSR 269 shim jar is only for ART
+        if (apt != null && !aptRuntime.useJvm && env.jsr269Api() != null && env.jsr269Api().isFile()) cp.add(env.jsr269Api().getPath());
         args.add("-classpath");
         args.add(join(cp, File.pathSeparator));
         args.add("-d");
@@ -740,15 +752,43 @@ public final class BuildEngine {
         };
         long timeout = apt == null ? 0 : Math.max(30, p.apt.timeoutSec) * 1000L;
         JavaCompilerRunner.Result cr = null;
-        if (apt != null && p.apt.isolate) {
+        if (apt != null && aptRuntime.useJvm) {
+            JavaCompilerRunner jc = env.jvmCompiler(apt.dir);
+            if (jc == null) {
+                cr = new JavaCompilerRunner.Result();
+                cr.unavailable = true;
+                cr.hint = "no JVM compiler is available in this environment";
+            } else {
+                log(aptRuntime.log);
+                cr = jc.run(argv, timeout, cancelFlag);
+            }
+            if (cr.unavailable) {
+                String why = cr.hint;
+                env.jvmFailed(why);
+                JvmPolicy.Decision d = JvmPolicy.afterStartFailure(env.jvmMode(), why, aptRuntime.label);
+                if (d.fail) {
+                    addDiag("", 0, d.error.split("\n")[0], true);
+                    throw new BuildException(d.error);
+                }
+                // fall back to ART: prepare the processors again (dexed) and compile from scratch
+                log(d.log);
+                forceArt = true;
+                inc.invalidate();
+                apt.discardAfterFailure();
+                return compileJava(javaDirs, gen, classesDir, stateFile, androidJar, libs, v, cacheV);
+            }
+        } else if (apt != null && p.apt.isolate) {
             JavaCompilerRunner iso = env.isolatedCompiler(apt.dir);
             if (iso != null) {
-                log("Annotation processing runs in a separate process (isolated)");
+                log(artLine("isolated process"));
                 cr = iso.run(argv, timeout, cancelFlag);
                 if (cr.unavailable) { log("Isolated process unavailable: running in this process"); cr = null; }
             }
         }
-        if (cr == null) cr = new CompilerWorker().run(argv, timeout, cancelFlag);
+        if (cr == null) {
+            if (apt != null && !aptRuntime.useJvm) log(artLine("in this process"));
+            cr = new CompilerWorker().run(argv, timeout, cancelFlag);
+        }
 
         String output = cr.output == null ? "" : cr.output;
         for (String line : output.split("\n")) if (!line.trim().isEmpty()) log(line);
@@ -762,7 +802,8 @@ public final class BuildEngine {
         if (cr.crash != null) {
             inc.invalidate();
             if (apt != null) apt.discardAfterFailure();
-            throw new BuildException("The Java compiler crashed: " + trim(cr.crash, 2500));
+            throw new BuildException("The Java compiler crashed" + (apt != null && aptRuntime.useJvm ? " (on the JVM)" : "") + ": " + trim(cr.crash, 2500)
+                    + (cr.outOfMemory && cr.hint != null ? "\n" + cr.hint : ""));
         }
         if (cancelled || cr.cancelled) { inc.invalidate(); if (apt != null) apt.discardAfterFailure(); throw new BuildException("Build cancelled", true); }
         if (cr.timedOut || cr.died) {
@@ -771,6 +812,8 @@ public final class BuildEngine {
             if (apt != null) apt.discardAfterFailure();
             String msg = cr.timedOut
                     ? "Annotation processing timed out after " + (timeout / 1000) + " s"
+                    : cr.outOfMemory && cr.hint != null ? "Annotation processing ran out of memory on the JVM.\n" + cr.hint
+                    : cr.hint != null ? "Annotation processing on the JVM stopped unexpectedly: " + cr.hint
                     : "The annotation processing process stopped unexpectedly (most likely out of memory or a native crash)";
             if (who != null) {
                 msg += "\nProcessor running at that moment: " + who + " (round " + sum.runningRound + ")";
@@ -804,6 +847,11 @@ public final class BuildEngine {
                 for (Diag d : diags) if (d.message != null && d.message.startsWith(key)) { found = d; break; }
                 if (found != null) found.message = found.message + frames;
                 else addDiag("", 0, key + c.message + frames, true);
+                if (apt != null && aptRuntime.useJvm && cr.memoryHint != null
+                        && (JvmPolicy.isOutOfMemory(c.message) || JvmPolicy.isOutOfMemory(c.trace))) {
+                    addDiag("", 0, key + cr.memoryHint, true);
+                    log(cr.memoryHint);
+                }
             }
             throw new BuildException("Java compilation failed");
         }
@@ -818,7 +866,7 @@ public final class BuildEngine {
 
     private String aptFingerprint(AptSupport apt, Variant v) {
         StringBuilder sb = new StringBuilder(apt.fingerprint(v.name, v.buildType));
-        sb.append("|aptfmt1");
+        sb.append("|aptfmt1|rt=").append(aptRuntime != null && aptRuntime.useJvm ? "jvm" : "art");
         return FileUtil.sha1(sb.toString());
     }
 
@@ -829,9 +877,18 @@ public final class BuildEngine {
         if (entries.isEmpty()) return null;
         AptSupport apt = new AptSupport(p.apt, new File(cacheV, "apt"));
         stage("Annotation processors", 53);
+        // which runtime runs the processors decides how they are prepared: original jars (JVM) or dexed jars (ART)
+        JvmPolicy.Decision rt = forceArt
+                ? JvmPolicy.art("the JVM could not be started")
+                : JvmPolicy.decide(env.jvmMode(), env.jvmStatus());
+        if (rt.fail) {
+            addDiag("", 0, rt.error.split("\n")[0], true);
+            throw new BuildException(rt.error);
+        }
+        aptRuntime = rt;
         try {
             ProcessorClasspath.Result r = ProcessorClasspath.prepare(entries, p.root, env.m2Dir(), androidJar,
-                    new File(env.dexCacheDir(), "apt"), env.dexProcessors(), env.offline(), 26,
+                    new File(env.dexCacheDir(), "apt"), env.dexProcessors() && !rt.useJvm, env.offline(), 26,
                     new ProcessorClasspath.Log() { @Override public void log(String s) { BuildEngine.this.log(s); } },
                     new MavenResolver.Progress() {
                         @Override public void onProgress(String name, long done, long total, int filesDone) {

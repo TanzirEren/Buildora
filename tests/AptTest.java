@@ -163,6 +163,23 @@ public class AptTest {
 
     static final class Run { boolean ok; String out; List<String[]> report; AptSupport apt; File classes, gen; }
 
+    /**
+     * JVM mode of this suite: with APT_JVM_HOME (a java home), APT_JVM_HOST (buildora-jvmhost.jar) and APT_JVM_ECJ set, every
+     * processor run goes through JvmCompiler (a real JVM in a separate process) instead of in-process ECJ. APT_JVM_LIMIT=1 gives
+     * the JVM the Android runtime's module list (no jdk.compiler), so only the runtime's own java.compiler provides JSR 269.
+     */
+    static JavaCompilerRunner jvmRunner(File dir) {
+        String home = System.getenv("APT_JVM_HOME");
+        if (home == null || home.isEmpty() || System.getenv("APT_JVM_HOST") == null) return null;   // first pass of the script runs without the host jar
+        com.tenix.buildora.jvm.JvmOptions o = new com.tenix.buildora.jvm.JvmOptions();
+        o.heapMb = 768;
+        com.tenix.buildora.jvm.JvmCompiler c = new com.tenix.buildora.jvm.JvmCompiler(new com.tenix.buildora.jvm.JvmRuntime(new File(home)),
+                new File(System.getenv("APT_JVM_HOST")), new File(System.getenv("APT_JVM_ECJ")), new File(dir, "jvmwork"), o, 2L << 30);
+        if ("1".equals(System.getenv("APT_JVM_LIMIT"))) c.jvmArgs("--limit-modules",
+                "java.base,java.compiler,java.xml,java.desktop,java.logging,java.management,java.naming,java.sql,java.sql.rowset,java.xml.crypto,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.jfr,jdk.unsupported,jdk.zipfs");
+        return c;
+    }
+
     static int runNo;
     static List<File> extraCp = new ArrayList<>();
 
@@ -193,7 +210,8 @@ public class AptTest {
         a.add("-classpath"); a.add(ccp.toString());
         a.add("-d"); a.add(classes.getPath()); a.add(srcDir.getPath());
         Run r = new Run();
-        JavaCompilerRunner.Result res = new CompilerWorker().run(a.toArray(new String[0]), 60000, null);
+        JavaCompilerRunner.Result res = (jvmRunner(dir) != null ? jvmRunner(dir) : new CompilerWorker()).run(a.toArray(new String[0]), 60000, null);
+        if (res.unavailable) check(false, "JVM unavailable: " + res.hint);
         r.ok = res.ok; r.out = res.output + (res.crash == null ? "" : res.crash);
         r.apt = apt; r.classes = classes; r.gen = apt.gen; r.report = AptReport.read(apt.reportFile);
         return r;

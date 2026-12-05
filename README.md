@@ -31,11 +31,22 @@ Buildora itself is written in Java + XML and is built with GitHub Actions.
 
 ## Download
 
-Get the latest `Buildora.apk` (v2.1.6 Kernel) from the **[Releases](../../releases)** page and install it.
+Get the latest `Buildora.apk` (v2.1.7 Ignition) from the **[Releases](../../releases)** page and install it.
 Android asks you to allow installing from your browser/file manager the first time.
 
 **Requirements:** Android 8.0 (API 26) or newer, an ARM phone, ~300 MB free storage.
 On first launch allow **All files access** — projects are stored in shared storage so you can reach them from any file manager.
+
+## What's new in v2.1.7 "Ignition"
+
+**Annotation processors can now run on a real Java VM.** Install the optional JVM runtime (Settings → JVM runtime) and processors run on OpenJDK 17 instead of ART. The existing ART path stays as the automatic fallback, so a build never fails just because the JVM is missing.
+
+- **Settings → Runtime for annotation processing:** **Auto** (default: JVM when it is installed and its self-test passed, otherwise ART) · **ART only** · **JVM only** (fails with a clear message if the JVM is not ready; no silent fallback).
+- The build log says which runtime was used and why, for example `Annotation processing runs on the JVM (OpenJDK 17.0.19)` or `Annotation processing runs on ART (isolated process); JVM not used: the JVM runtime is not installed`.
+- Processors load from their **original jars** on the JVM (no dexing step), with the JVM memory limit from Settings, the processor timeout, and kill on timeout/cancel. Out-of-memory is reported with a hint about the memory limit. Offline builds work (no downloads during a build).
+- **Test JVM** now also runs a compiler self-test (Buildora's compiler jar + ECJ + the runtime's `java.compiler`).
+- Compile errors in *your* code never trigger a fallback; only a JVM that cannot be started does.
+- **Honest limits:** verified with real AutoValue/AutoService/Guava/JavaPoet processors on a desktop JVM, not yet on a phone. **Room 2.6.1 is not yet verified on the JVM path** (its jars could not be obtained in the test environment): it failed on ART and the JVM path is the attempt to fix that. Hilt, KSP, kapt, Kotlin sources and Gradle plugins are still **not** supported. The runtime has no `javac`.
 
 ## What's new in v2.1.6 "Kernel" (preview)
 

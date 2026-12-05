@@ -33,6 +33,10 @@ public final class AndroidBuildEnv implements BuildEnv {
     @Override public boolean offline() { return Prefs.bool(ctx, Prefs.OFFLINE, false); }
     @Override public boolean dexProcessors() { return true; }
     @Override public JavaCompilerRunner isolatedCompiler(File workDir) { return new com.tenix.buildora.IsolatedCompiler(ctx, workDir); }
+    @Override public com.tenix.buildora.jvm.JvmPolicy.Mode jvmMode() { return com.tenix.buildora.JvmManager.mode(ctx); }
+    @Override public com.tenix.buildora.jvm.JvmPolicy.Status jvmStatus() { return com.tenix.buildora.JvmManager.status(ctx); }
+    @Override public JavaCompilerRunner jvmCompiler(File workDir) { return com.tenix.buildora.JvmManager.compiler(ctx, workDir); }
+    @Override public void jvmFailed(String reason) { com.tenix.buildora.JvmManager.forgetSelfTest(ctx); }
     @Override public int nativeAlign() { return Prefs.bool(ctx, Prefs.ALIGN_16K, true) ? 16384 : 4096; }
 
     @Override public Signer.Key signingKey(String keyId) throws Exception {

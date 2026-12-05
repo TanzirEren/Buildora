@@ -1,5 +1,6 @@
 import com.tenix.buildora.build.BuildEngine;
 import com.tenix.buildora.build.BuildEnv;
+import com.tenix.buildora.build.JavaCompilerRunner;
 import com.tenix.buildora.build.KeyTool;
 import com.tenix.buildora.build.Signer;
 import com.tenix.buildora.core.Project;
@@ -13,6 +14,18 @@ import java.io.File;
  * Environment (paths): TC = toolchain directory containing android.jar, lambda-stubs.jar, aapt2.
  */
 public class AptBuildHarness {
+    static final String[] ANDROID_MODULES = {"java.base,java.compiler,java.xml,java.desktop,java.logging,java.management,java.naming,java.sql,java.sql.rowset,"
+            + "java.xml.crypto,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.jfr,jdk.unsupported,jdk.zipfs"};
+
+    static com.tenix.buildora.jvm.JvmCompiler newJvm(String home, File dir) {
+        com.tenix.buildora.jvm.JvmOptions o = new com.tenix.buildora.jvm.JvmOptions();
+        o.heapMb = Integer.getInteger("jvm.heap", 768);
+        com.tenix.buildora.jvm.JvmCompiler c = new com.tenix.buildora.jvm.JvmCompiler(new com.tenix.buildora.jvm.JvmRuntime(new File(home)),
+                new File(System.getProperty("jvm.host")), new File(System.getProperty("jvm.ecj")), dir, o, 2L << 30);
+        if (System.getProperty("jvm.limit") != null) c.jvmArgs("--limit-modules", ANDROID_MODULES[0]);
+        return c;
+    }
+
     public static void main(String[] a) throws Exception {
         final File root = new File(a[0]);
         final String variantName = a[1];
@@ -42,6 +55,26 @@ public class AptBuildHarness {
             public boolean autoLibraries() { return false; }
             public boolean offline() { return offline; }
             public boolean dexProcessors() { return dexProc; }
+            // ---- JVM mode (Phase 1): -Djvm.home=<java home> -Djvm.mode=auto|art|jvm -Djvm.host=<jar> -Djvm.ecj=<jar>
+            //      [-Djvm.limit=1: Android-like module set, no jdk.compiler] [-Djvm.heap=<MB>]
+            final String jvmHome = System.getProperty("jvm.home");
+            final com.tenix.buildora.jvm.JvmCompiler jvmc = jvmHome == null ? null : newJvm(jvmHome, new File(work, "jvm-selftest"));
+            public com.tenix.buildora.jvm.JvmPolicy.Mode jvmMode() {
+                String m = System.getProperty("jvm.mode", "art");
+                return m.equals("jvm") ? com.tenix.buildora.jvm.JvmPolicy.Mode.JVM : m.equals("auto") ? com.tenix.buildora.jvm.JvmPolicy.Mode.AUTO : com.tenix.buildora.jvm.JvmPolicy.Mode.ART;
+            }
+            public com.tenix.buildora.jvm.JvmPolicy.Status jvmStatus() {
+                if (jvmc == null) return com.tenix.buildora.jvm.JvmPolicy.Status.notInstalled();
+                com.tenix.buildora.jvm.JvmRuntime.Probe pr = jvmc.selfTest(60000);
+                System.out.println("JVM self-test: " + (pr.ok ? "ok" : "FAILED " + pr.problem) + " (" + pr.millis + " ms)");
+                return pr.ok ? com.tenix.buildora.jvm.JvmPolicy.Status.ready(jvmc.label()) : com.tenix.buildora.jvm.JvmPolicy.Status.failed(jvmc.label(), pr.problem);
+            }
+            public JavaCompilerRunner jvmCompiler(File dir) {
+                if (System.getProperty("jvm.unavailable") != null) return new JavaCompilerRunner() {      // self-test ok, but the start fails
+                    public Result run(String[] argv, long t, Cancel c) { Result r = new Result(); r.unavailable = true; r.hint = "simulated start failure"; return r; }
+                };
+                return jvmHome == null ? null : newJvm(jvmHome, dir);
+            }
             public int nativeAlign() { return 4096; }
             public Signer.Key signingKey(String id) {
                 Signer.Key k = new Signer.Key();

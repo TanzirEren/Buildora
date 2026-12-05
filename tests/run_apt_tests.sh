@@ -15,3 +15,11 @@ ecj -1.8 -proc:none -nowarn -encoding UTF-8 -bootclasspath "$TC/android.jar" -cl
     -sourcepath app/src/main/java -d "$W/cls" tests/AptTest.java
 TC="$TC" API="$W/api" WORK="$W/run" M2="$M2" java --limit-modules java.base,java.xml,java.logging,java.naming,java.sql,java.management,jdk.unsupported \
     -cp "$W/cls:$W/api:$ECJ_JAR:$R8_JAR:$JSON_JAR" AptTest
+# Second pass (Phase 1): the same suite with every processor run on a real JVM in a separate process (JvmCompiler).
+# Set APT_JVM_HOME=<java home> to enable; APT_JVM_LIMIT=1 uses the Android runtime's module list (no jdk.compiler).
+if [ -n "$APT_JVM_HOME" ]; then
+  python3 scripts/build_jvmhost_jar.py "$W/buildora-jvmhost.jar"
+  APT_JVM_HOST="$W/buildora-jvmhost.jar" APT_JVM_ECJ="$ECJ_JAR" TC="$TC" API="$W/api" WORK="$W/runjvm" M2="$M2" \
+    java --limit-modules java.base,java.xml,java.logging,java.naming,java.sql,java.management,jdk.unsupported \
+    -cp "$W/cls:$W/api:$ECJ_JAR:$R8_JAR:$JSON_JAR" AptTest
+fi

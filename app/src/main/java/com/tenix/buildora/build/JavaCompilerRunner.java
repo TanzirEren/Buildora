@@ -13,6 +13,12 @@ public interface JavaCompilerRunner {
         public boolean timedOut, died, cancelled;
         /** The isolated process could not be started: the caller falls back to running in this process. */
         public boolean unavailable;
+        /** The compiler process ran out of memory (JVM heap exhausted or killed by the system). */
+        public boolean outOfMemory;
+        /** Plain-language explanation for the log (why unavailable / died / out of memory), or null. */
+        public String hint;
+        /** Ready-made advice for an out-of-memory error of this runtime (set by the JVM runner on every result), or null. */
+        public String memoryHint;
     }
 
     Result run(String[] argv, long timeoutMs, Cancel cancel);

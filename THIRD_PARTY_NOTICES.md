@@ -31,5 +31,11 @@ downloaded runtime (`legal/`). The runtime runs as a separate process (like `aap
 own MIT license is unaffected. The files are verified against a pinned SHA-256 (see `JvmCatalog.java`) before they are installed.
 Source code of that build: the repository above and https://github.com/openjdk/jdk17u.
 
+## Eclipse Compiler for Java (ECJ) as a plain jar, and Buildora's JVM compiler jar (v2.1.7)
+The APK now also carries `assets/jvm/ecj.jar`: the same ECJ 3.26.0 (EPL-2.0, https://www.eclipse.org/jdt/core/) that the app already
+used, as a normal jar so it can run on the downloaded JVM runtime. `assets/jvm/buildora-jvmhost.jar` is built from Buildora's own
+sources (MIT) plus the patched ECJ internal class `JavacCompatFactory` (EPL-2.0, see the file header). Neither jar contains the
+`javax.*` (JSR 269) API: on the JVM that comes from the runtime's own `java.compiler` module (OpenJDK, GPLv2 + Classpath Exception).
+
 ## Others
 ECJ (EPL-2.0), R8/D8 (BSD-3), apksig (Apache-2.0), JGit (EDL), SLF4J (MIT), AndroidX (Apache-2.0).

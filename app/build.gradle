@@ -12,8 +12,8 @@ android {
         // targetSdk 28 on purpose: allows executing the bundled aapt2 binary from app storage
         // and gives legacy (java.io.File) access to /storage/emulated/0/Buildora.
         targetSdk 28
-        versionCode 13
-        versionName '2.1.6'
+        versionCode 14
+        versionName '2.1.7'
         multiDexEnabled true
     }
 
@@ -71,6 +71,60 @@ android {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// JVM runtime assets (Phase 1 of JVM mode): processors can run on a real JVM instead of ART.
+//   assets/jvm/buildora-jvmhost.jar  Buildora's compiler entry point + ProcessorHost, compiled from OUR sources.
+//                                    It does NOT contain the javax.* (JSR 269) shim: the JVM has its own java.compiler.
+//   assets/jvm/ecj.jar               the same ECJ the app uses (3.26.0), as a real jar a JVM can run (the one in the APK is dex).
+// ---------------------------------------------------------------------------------------------------------------
+configurations {
+    jvmEcj
+}
+
+dependencies {
+    jvmEcj 'org.eclipse.jdt:ecj:3.26.0'
+}
+
+def jvmHostSources = [
+        'com/tenix/buildora/jvm/JvmCompileMain.java',
+        'com/tenix/buildora/build/CompilerWorker.java',
+        'com/tenix/buildora/build/CompilerProtocol.java',
+        'com/tenix/buildora/build/JavaCompilerRunner.java',
+        'com/tenix/buildora/core/FileUtil.java',
+        'com/tenix/buildora/apt/ProcessorHost.java',
+        'com/tenix/buildora/apt/ProcessorScanner.java',
+        'com/tenix/buildora/apt/AptLoaders.java',
+        'com/tenix/buildora/apt/AptReport.java',
+        'org/eclipse/jdt/internal/compiler/apt/model/JavacCompatFactory.java'
+]
+
+tasks.register('compileJvmHost', JavaCompile) {
+    source(fileTree('src/main/java') { include jvmHostSources })
+    classpath = configurations.jvmEcj
+    destinationDirectory = layout.buildDirectory.dir('jvmHost/classes')
+    options.release = 8
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-proc:none']
+}
+
+tasks.register('jvmHostJar', Jar) {
+    from compileJvmHost
+    archiveFileName = 'buildora-jvmhost.jar'
+    destinationDirectory = layout.buildDirectory.dir('jvmHost')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.register('jvmAssets', Copy) {
+    from(jvmHostJar)
+    from(configurations.jvmEcj) { rename { 'ecj.jar' } }
+    into layout.buildDirectory.dir('generated/jvmAssets/jvm')
+}
+
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/jvmAssets'))
+
+tasks.matching { it.name ==~ /merge.*Assets/ }.configureEach { dependsOn 'jvmAssets' }
 
 dependencies {
     implementation 'androidx.core:core:1.12.0'
